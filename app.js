@@ -111,6 +111,7 @@ class SmileVideoCallApp {
   // ==========================================
   init() {
     this.initViewportHeight();
+    this.initBackNavigationGuard();
     this.initFullscreenHandler();
     this.initPwaInstallHandler();
     this.initClock();
@@ -124,6 +125,41 @@ class SmileVideoCallApp {
     this.startIncomingCallListener();
     this.checkAutoJoin();
     this.syncAlbumPhotosFromCloud(); // 雲端自動同步 Google 相簿最新相片
+  }
+
+  // 防返回誤退機制：攔截平板左側/右側滑動返回手勢與返回鍵，避免釘選模式下退回藍底啟動畫面
+  initBackNavigationGuard() {
+    const pushGuardState = () => {
+      try {
+        if (!window.history.state || !window.history.state.smileGuard) {
+          window.history.pushState({ smileGuard: true }, "", window.location.href);
+        }
+      } catch (e) {}
+    };
+
+    pushGuardState();
+
+    // 首次使用者互動後再確保寫入一次受信任的歷史紀錄節點（通過 Chrome 的 history intervention 檢查）
+    const ensureGuardOnGesture = () => {
+      pushGuardState();
+    };
+    window.addEventListener("pointerdown", ensureGuardOnGesture, { capture: true, passive: true });
+    window.addEventListener("touchstart", ensureGuardOnGesture, { capture: true, passive: true });
+
+    window.addEventListener("popstate", () => {
+      // 若正在看家庭相簿，返回手勢改為關閉相簿
+      if (this.dom.albumModal && !this.dom.albumModal.classList.contains("hidden")) {
+        this.closeAlbumModal();
+      } else if (this.dom.roleModal && !this.dom.roleModal.classList.contains("hidden")) {
+        this.closeRoleModal();
+      } else if (this.dom.screensaverOverlay && !this.dom.screensaverOverlay.classList.contains("hidden")) {
+        this.wakeFromScreensaver();
+      }
+      // 永遠留在微笑視訊主頁，不退出 WebAPK 至藍底啟動畫面
+      try {
+        window.history.pushState({ smileGuard: true }, "", window.location.href);
+      } catch (e) {}
+    });
   }
 
   // 晚輩端專屬：一鍵安裝至手機桌面 (Android 原生彈窗 + iOS/LINE 智慧指引)
