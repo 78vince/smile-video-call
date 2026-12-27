@@ -120,6 +120,27 @@ function doPost(e) {
     }
 
     // -------------------------------------------------------------
+    // 情境 S：即時來電／掛斷／忙線信號中繼（後端轉發至 ntfy.sh，繞過瀏覽器 40399 封鎖）
+    // -------------------------------------------------------------
+    if (body.relayType === "ntfy_signal" && body.signalPayload) {
+      const topic = (body.topic || "smile-axiao-call-78vince").replace(/[^a-zA-Z0-9_\-]/g, "");
+      const ntfyUrl = "https://ntfy.sh/" + topic;
+      const ntfyRes = UrlFetchApp.fetch(ntfyUrl, {
+        method: "post",
+        contentType: "text/plain; charset=utf-8",
+        payload: JSON.stringify(body.signalPayload),
+        muteHttpExceptions: true
+      });
+      return responseJson({
+        status: ntfyRes.getResponseCode() === 200 ? "success" : "error",
+        mode: "ntfy_signal_relay",
+        topic: topic,
+        httpCode: ntfyRes.getResponseCode(),
+        ntfyResponse: ntfyRes.getContentText()
+      });
+    }
+
+    // -------------------------------------------------------------
     // 情境 B：來自長輩「微笑視訊」網頁的撥號通知 (一對一精準 Push)
     // -------------------------------------------------------------
     let messageText = "📢【微笑視訊】長輩正在等待視訊通話！";
@@ -240,6 +261,7 @@ function doGet(e) {
   html += "<h2 style='color:#16a34a; margin-top:0;'>✅ 微笑視訊 LINE 一對一精準通知中繼站（方案 2 省額度版）</h2>";
   html += "<p><strong>• LINE Access Token：</strong> " + (tokenSet ? "🟢 已設定" : "🔴 尚未設定（請填入代碼第 20 行）") + "</p>";
   html += "<p><strong>• 推播模式：</strong> 🟢 一對一精準私訊（點誰就只通知誰，每次僅扣 1 則額度）</p>";
+  html += "<p><strong>• 來電信號中繼：</strong> 🟢 已啟用（後端伺服器轉發 ntfy.sh，繞過瀏覽器 403 封鎖）</p>";
   html += "<hr style='border:none; border-top:1px solid #e2e8f0; margin:18px 0;'>";
   html += "<h3 style='margin-bottom:8px; color:#1e293b;'>👨‍👩‍👧‍👦 家人一對一私訊綁定狀態：</h3>";
   html += "<ul style='line-height:1.6; padding-left:20px;'>" + memberRowsHtml + "</ul>";

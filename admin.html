@@ -750,21 +750,27 @@
     // 模擬來電
     document.getElementById("btn-test-incoming").addEventListener("click", async () => {
       const topic = document.getElementById("cfg-signal-topic").value.trim() || "smile-axiao-call-78vince";
+      const relayUrl = document.getElementById("cfg-webhook").value.trim() || LINE_FAMILY_WEBHOOK_URL;
       const payload = {
-        action: "incoming_call",
-        caller: "ali",
+        action: "call",
+        callerId: "ali",
         callerName: "阿禮（後台模擬撥號）",
         target: "axiao",
         roomName: "smile-axiao-ali",
         callType: "video",
-        avatarUrl: "https://api.dicebear.com/7.x/bottts/png?seed=ali&backgroundColor=b6e3f4"
+        avatarUrl: "./avatars/ali.png"
       };
 
-      showToast("📞 正在發送模擬來電至長輩平板...");
+      showToast("📞 正在透過後端中繼發送模擬來電至長輩平板...");
       try {
-        await fetch(`https://ntfy.sh/${topic}`, {
+        await fetch(relayUrl, {
           method: "POST",
-          body: JSON.stringify(payload)
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({
+            relayType: "ntfy_signal",
+            topic: topic,
+            signalPayload: payload
+          })
         });
         showToast("✅ 已發送模擬呼叫！若阿笑平板開啟中將立即響鈴。");
       } catch (e) {

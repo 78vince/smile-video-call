@@ -901,19 +901,43 @@ class SmileVideoCallApp {
     }
   }
 
-  // 廣播通訊信號 (ntfy.sh)
+  // 廣播通訊信號（優先經由 GAS 後端中繼轉發至 ntfy.sh，徹底繞過 ntfy.sh 封鎖瀏覽器 POST 40399）
   async broadcastSignal(payload) {
     const topic = this.config.signalTopic || "smile-axiao-call-78vince";
-    const signalUrl = `https://ntfy.sh/${topic}`;
+    const relayUrl =
+      (this.config.defaultWebhookUrl && this.config.defaultWebhookUrl.includes("script.google.com"))
+        ? this.config.defaultWebhookUrl
+        : (typeof LINE_FAMILY_WEBHOOK_URL !== "undefined" ? LINE_FAMILY_WEBHOOK_URL : "");
 
+    if (relayUrl && relayUrl.includes("script.google.com")) {
+      try {
+        const res = await fetch(relayUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify({
+            relayType: "ntfy_signal",
+            topic: topic,
+            signalPayload: payload
+          })
+        });
+        console.log("信號經由 GAS 後端中繼廣播完成:", payload.action, "HTTP:", res.status);
+        return true;
+      } catch (e) {
+        console.warn("GAS 信號中繼失敗，嘗試備用直連:", e);
+      }
+    }
+
+    const signalUrl = `https://ntfy.sh/${topic}`;
     try {
       await fetch(signalUrl, {
         method: "POST",
         body: JSON.stringify(payload)
       });
-      console.log("信號廣播成功:", payload.action);
+      console.log("信號直連廣播成功:", payload.action);
+      return true;
     } catch (e) {
       console.warn("信號廣播略過錯誤:", e);
+      return false;
     }
   }
 
@@ -1106,11 +1130,8 @@ class SmileVideoCallApp {
     this.currentIncomingPayload = null;
   }
 
-  // 發送信號通知長輩平板來電
+  // 發送信號通知長輩平板來電（統一走 GAS 後端中繼轉發至 ntfy.sh）
   async sendIncomingSignalToSenior(roomName, myRoleData, callType = "video") {
-    const topic = this.config.signalTopic || "smile-axiao-call-78vince";
-    const signalUrl = `https://ntfy.sh/${topic}`;
-
     const myAvatarUrl = myRoleData.avatarUrl || `https://api.dicebear.com/7.x/bottts/png?seed=${myRoleData.id}&backgroundColor=b6e3f4`;
 
     const payload = {
@@ -1123,14 +1144,9 @@ class SmileVideoCallApp {
       avatarUrl: myAvatarUrl
     };
 
-    try {
-      await fetch(signalUrl, {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-      console.log("已發送即時呼叫信號至 ntfy.sh, 模式:", callType);
-    } catch (e) {
-      console.warn("發送即時呼叫信號略過錯誤:", e);
+    const ok = await this.broadcastSignal(payload);
+    if (ok) {
+      console.log("已送出即時呼叫信號給長輩平板, 模式:", callType);
     }
   }
 
